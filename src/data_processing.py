@@ -20,6 +20,34 @@ import pandas as pd
 import numpy as np
 
 
+# =============================================================================
+# HELPER FUNCTIONS
+# =============================================================================
+
+def _validate_dataframe_structure(df: pd.DataFrame, context: str = "") -> None:
+    """Validate that a DataFrame has the expected structure for sensor data."""
+    required_columns = {"timestamp", "sensor", "value", "unit", "quality"}
+    if not required_columns.issubset(df.columns):
+        missing = required_columns - set(df.columns)
+        raise ValueError(f"{context}DataFrame missing required columns: {missing}")
+
+
+def _calculate_zscore(values: pd.Series) -> pd.Series:
+    """Calculate z-scores for a series, handling edge cases."""
+    mean = values.mean()
+    std = values.std()
+    
+    # Handle zero variance case - all values identical, no anomalies
+    if std == 0 or pd.isna(std):
+        return pd.Series(0.0, index=values.index)
+    
+    return ((values - mean) / std).abs()
+
+
+# =============================================================================
+# MAIN FUNCTIONS
+# =============================================================================
+
 def ingest_data(
     data_batches: List[pd.DataFrame],
     validate: bool = True,
@@ -164,10 +192,62 @@ def detect_anomalies(
     - Think about edge cases: what if all data is anomalous? None is?
     - Document your approach and limitations in NOTES.md
     """
-    # TODO: Implement this function
-    raise NotImplementedError(
-        "detect_anomalies() must be implemented by the candidate"
-    )
+    # Input Validation
+    if data is None or not isinstance(data, pd.DataFrame):
+        raise ValueError("data must be a valid DataFrame")
+    
+    if len(data) == 0:
+        raise ValueError("data DataFrame is empty")
+    
+    _validate_dataframe_structure(data, "Input data: ")
+    
+    # Check if sensor exists
+    unique_sensors = data["sensor"].unique()
+    if sensor_name not in unique_sensors:
+        raise ValueError(
+            f"Sensor '{sensor_name}' not found. Available sensors: {list(unique_sensors)}"
+        )
+    
+    # Validate method
+    supported_methods = {"zscore", "iqr", "rolling"}
+    if method not in supported_methods:
+        raise ValueError(
+            f"Method '{method}' not supported. Use one of: {supported_methods}"
+        )
+    
+    # Prepare output DataFrame
+    result = data.copy()
+    result["is_anomaly"] = False
+    result["anomaly_score"] = 0.0
+    result["detection_method"] = method
+    
+    # Get sensor data
+    sensor_mask = result["sensor"] == sensor_name
+    sensor_values = result.loc[sensor_mask, "value"].copy()
+    
+    # Check for sufficient data
+    valid_values = sensor_values.dropna()
+    if len(valid_values) < 2:
+        return result  # Not enough data, return with no anomalies
+    
+    # Z-score method
+    if method == "zscore":
+        anomaly_scores = _calculate_zscore(sensor_values)
+        is_anomaly = anomaly_scores > threshold
+        
+        # Handle NaN values - they are not anomalies
+        anomaly_scores = anomaly_scores.fillna(0)
+        is_anomaly = is_anomaly.fillna(False)
+    else:
+        # Other methods not yet implemented
+        raise NotImplementedError(f"Method '{method}' not yet implemented")
+    
+    # Update result DataFrame
+    result.loc[sensor_mask, "is_anomaly"] = is_anomaly.values
+    result.loc[sensor_mask, "anomaly_score"] = anomaly_scores.values
+    result["is_anomaly"] = result["is_anomaly"].astype(bool)
+    
+    return result
 
 
 def summarize_metrics(

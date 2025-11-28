@@ -44,6 +44,56 @@ def _calculate_zscore(values: pd.Series) -> pd.Series:
     return ((values - mean) / std).abs()
 
 
+def _calculate_iqr_score(values: pd.Series, threshold: float) -> Tuple[pd.Series, pd.Series]:
+    """Calculate IQR-based anomaly scores and flags."""
+    q1 = values.quantile(0.25)
+    q3 = values.quantile(0.75)
+    iqr = q3 - q1
+    
+    # Handle zero IQR case (all values in same quartile)
+    if iqr == 0:
+        return (
+            pd.Series(False, index=values.index),
+            pd.Series(0.0, index=values.index)
+        )
+    
+    lower_bound = q1 - threshold * iqr
+    upper_bound = q3 + threshold * iqr
+    
+    # Calculate how far outside the bounds each value is
+    below = (lower_bound - values).clip(lower=0)
+    above = (values - upper_bound).clip(lower=0)
+    distance_from_bounds = below + above
+    
+    # Normalize score by IQR for comparability
+    anomaly_score = distance_from_bounds / iqr
+    is_anomaly = (values < lower_bound) | (values > upper_bound)
+    
+    return is_anomaly, anomaly_score
+
+
+def _calculate_rolling_score(
+    values: pd.Series, 
+    threshold: float,
+    window_size: int = 5
+) -> Tuple[pd.Series, pd.Series]:
+    """Calculate rolling window-based anomaly scores for local anomaly detection."""
+    # Use min_periods=1 to handle edge cases at start of series
+    rolling_mean = values.rolling(window=window_size, min_periods=1, center=True).mean()
+    rolling_std = values.rolling(window=window_size, min_periods=1, center=True).std()
+    
+    # Handle zero std case
+    rolling_std = rolling_std.replace(0, np.nan)
+    
+    # Calculate z-score relative to rolling statistics
+    anomaly_score = ((values - rolling_mean) / rolling_std).abs()
+    anomaly_score = anomaly_score.fillna(0)
+    
+    is_anomaly = anomaly_score > threshold
+    
+    return is_anomaly, anomaly_score
+
+
 # =============================================================================
 # MAIN FUNCTIONS
 # =============================================================================
@@ -230,17 +280,30 @@ def detect_anomalies(
     if len(valid_values) < 2:
         return result  # Not enough data, return with no anomalies
     
-    # Z-score method
+    # Apply detection method
     if method == "zscore":
         anomaly_scores = _calculate_zscore(sensor_values)
         is_anomaly = anomaly_scores > threshold
-        
-        # Handle NaN values - they are not anomalies
         anomaly_scores = anomaly_scores.fillna(0)
         is_anomaly = is_anomaly.fillna(False)
-    else:
-        # Other methods not yet implemented
-        raise NotImplementedError(f"Method '{method}' not yet implemented")
+        
+    elif method == "iqr":
+        is_anomaly, anomaly_scores = _calculate_iqr_score(
+            sensor_values.fillna(sensor_values.median()),
+            threshold
+        )
+        # Mark NaN original values as not anomalous
+        is_anomaly = is_anomaly.where(sensor_values.notna(), False)
+        anomaly_scores = anomaly_scores.where(sensor_values.notna(), 0)
+        
+    elif method == "rolling":
+        is_anomaly, anomaly_scores = _calculate_rolling_score(
+            sensor_values.ffill().bfill(),
+            threshold
+        )
+        # Mark NaN original values as not anomalous
+        is_anomaly = is_anomaly.where(sensor_values.notna(), False)
+        anomaly_scores = anomaly_scores.where(sensor_values.notna(), 0)
     
     # Update result DataFrame
     result.loc[sensor_mask, "is_anomaly"] = is_anomaly.values

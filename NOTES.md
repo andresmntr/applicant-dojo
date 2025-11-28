@@ -146,6 +146,18 @@ If I had more time, here is what I would improve or add:
 
 ---
 
+### Future Improvements (if more time available)
+
+- [ ] **Sensor Health Score.** Combine quality metrics and anomaly rates into a single 0-100 score per sensor. Useful for dashboards where operators need a quick overview.
+
+- [ ] **Streaming Processing.** Process data in chunks for datasets too large to fit in memory. Important for production systems with millions of readings.
+
+- [ ] **Custom Alert Thresholds.** Let users define different anomaly thresholds per sensor type. Temperature might need tighter bounds than pressure.
+
+- [ ] **Unit Validation.** Check that units are consistent for each sensor. Catch cases where someone accidentally mixes Celsius and Fahrenheit.
+
+---
+
 ## ❓ Questions for the Team
 
 1. **Data volume:** How much data do you typically process? Knowing the volume would help me decide if streaming or chunked processing is needed.

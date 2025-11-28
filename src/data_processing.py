@@ -102,6 +102,7 @@ def ingest_data(
     data_batches: List[pd.DataFrame],
     validate: bool = True,
     min_quality: Optional[str] = None,
+    fill_method: Optional[str] = None,
 ) -> pd.DataFrame:
     """
     Ingest and consolidate multiple batches of industrial sensor data.
@@ -125,6 +126,11 @@ def ingest_data(
             - "GOOD": Keep only GOOD quality readings
             - "UNCERTAIN": Keep GOOD and UNCERTAIN readings
             - None (default): Keep all readings regardless of quality
+        fill_method: Method to fill missing (NaN) values. Options are:
+            - "ffill": Forward fill (use previous valid value)
+            - "bfill": Backward fill (use next valid value)
+            - "linear": Linear interpolation between valid values
+            - None (default): Keep NaN values as is
     
     Returns:
         Consolidated DataFrame with cleaned, deduplicated, and sorted data.
@@ -133,6 +139,7 @@ def ingest_data(
     Raises:
         ValueError: If data_batches is empty or contains invalid data structures
         ValueError: If min_quality is not a valid option
+        ValueError: If fill_method is not a valid option
     
     Example:
         >>> batches = simulator.get_batch_readings(num_batches=5)
@@ -141,6 +148,9 @@ def ingest_data(
         
         >>> # Get only reliable readings
         >>> good_data = ingest_data(batches, min_quality="GOOD")
+        
+        >>> # Fill missing values with linear interpolation
+        >>> filled_data = ingest_data(batches, fill_method="linear")
     
     CANDIDATE TODO:
     - Implement robust data ingestion
@@ -159,6 +169,13 @@ def ingest_data(
     if min_quality not in valid_quality_levels:
         raise ValueError(
             f"min_quality must be 'GOOD', 'UNCERTAIN', or None. Got: {min_quality}"
+        )
+    
+    # Validate fill_method parameter
+    valid_fill_methods = {"ffill", "bfill", "linear", None}
+    if fill_method not in valid_fill_methods:
+        raise ValueError(
+            f"fill_method must be 'ffill', 'bfill', 'linear', or None. Got: {fill_method}"
         )
     
     # Filter out empty DataFrames
@@ -220,6 +237,27 @@ def ingest_data(
         by=["timestamp", "sensor"],
         ascending=[True, True]
     ).reset_index(drop=True)
+    
+    # Fill missing values if requested (applied per sensor to avoid mixing data)
+    if fill_method is not None:
+        filled_frames = []
+        for sensor_name in consolidated["sensor"].unique():
+            sensor_data = consolidated[consolidated["sensor"] == sensor_name].copy()
+            
+            if fill_method == "ffill":
+                sensor_data["value"] = sensor_data["value"].ffill()
+            elif fill_method == "bfill":
+                sensor_data["value"] = sensor_data["value"].bfill()
+            elif fill_method == "linear":
+                sensor_data["value"] = sensor_data["value"].interpolate(method="linear")
+            
+            filled_frames.append(sensor_data)
+        
+        consolidated = pd.concat(filled_frames, ignore_index=True)
+        consolidated = consolidated.sort_values(
+            by=["timestamp", "sensor"],
+            ascending=[True, True]
+        ).reset_index(drop=True)
     
     return consolidated
 

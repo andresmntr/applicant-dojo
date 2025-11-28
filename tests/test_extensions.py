@@ -59,6 +59,99 @@ def multi_sensor_data():
 # TESTS FOR min_quality PARAMETER
 # =============================================================================
 
+class TestFillMethod:
+    """Tests for the fill_method parameter in ingest_data()."""
+    
+    def test_none_keeps_nan_values(self):
+        """When fill_method is None (default), NaN values are kept."""
+        df = pd.DataFrame({
+            "timestamp": [datetime.now() + timedelta(seconds=i) for i in range(5)],
+            "sensor": ["temperature"] * 5,
+            "value": [65.0, float("nan"), 67.0, float("nan"), 69.0],
+            "unit": ["°C"] * 5,
+            "quality": ["GOOD", "BAD", "GOOD", "BAD", "GOOD"],
+        })
+        result = ingest_data([df], fill_method=None)
+        assert result["value"].isna().sum() == 2  # Both NaN values kept
+    
+    def test_ffill_fills_forward(self):
+        """Forward fill uses previous valid value."""
+        df = pd.DataFrame({
+            "timestamp": [datetime.now() + timedelta(seconds=i) for i in range(5)],
+            "sensor": ["temperature"] * 5,
+            "value": [65.0, float("nan"), float("nan"), 68.0, 69.0],
+            "unit": ["°C"] * 5,
+            "quality": ["GOOD"] * 5,
+        })
+        result = ingest_data([df], fill_method="ffill")
+        # NaN at index 1 and 2 should be filled with 65.0
+        assert result["value"].isna().sum() == 0
+        assert result.iloc[1]["value"] == 65.0
+        assert result.iloc[2]["value"] == 65.0
+    
+    def test_bfill_fills_backward(self):
+        """Backward fill uses next valid value."""
+        df = pd.DataFrame({
+            "timestamp": [datetime.now() + timedelta(seconds=i) for i in range(5)],
+            "sensor": ["temperature"] * 5,
+            "value": [65.0, float("nan"), float("nan"), 68.0, 69.0],
+            "unit": ["°C"] * 5,
+            "quality": ["GOOD"] * 5,
+        })
+        result = ingest_data([df], fill_method="bfill")
+        # NaN at index 1 and 2 should be filled with 68.0
+        assert result["value"].isna().sum() == 0
+        assert result.iloc[1]["value"] == 68.0
+        assert result.iloc[2]["value"] == 68.0
+    
+    def test_linear_interpolates(self):
+        """Linear interpolation fills based on surrounding values."""
+        df = pd.DataFrame({
+            "timestamp": [datetime.now() + timedelta(seconds=i) for i in range(5)],
+            "sensor": ["temperature"] * 5,
+            "value": [60.0, float("nan"), float("nan"), float("nan"), 80.0],
+            "unit": ["°C"] * 5,
+            "quality": ["GOOD"] * 5,
+        })
+        result = ingest_data([df], fill_method="linear")
+        # Values should interpolate: 60, 65, 70, 75, 80
+        assert result["value"].isna().sum() == 0
+        assert result.iloc[1]["value"] == 65.0
+        assert result.iloc[2]["value"] == 70.0
+        assert result.iloc[3]["value"] == 75.0
+    
+    def test_fill_per_sensor(self):
+        """Interpolation is done per sensor, not mixing data."""
+        base_time = datetime.now()
+        df = pd.DataFrame({
+            "timestamp": [base_time, base_time + timedelta(seconds=1)] * 2,
+            "sensor": ["temperature", "temperature", "pressure", "pressure"],
+            "value": [60.0, float("nan"), 100.0, float("nan")],
+            "unit": ["°C", "°C", "kPa", "kPa"],
+            "quality": ["GOOD"] * 4,
+        })
+        result = ingest_data([df], fill_method="ffill")
+        
+        temp_values = result[result["sensor"] == "temperature"]["value"].tolist()
+        pressure_values = result[result["sensor"] == "pressure"]["value"].tolist()
+        
+        # Temperature NaN filled with 60, pressure NaN filled with 100
+        assert temp_values == [60.0, 60.0]
+        assert pressure_values == [100.0, 100.0]
+    
+    def test_invalid_fill_method_raises_error(self):
+        """Invalid fill_method raises ValueError."""
+        df = pd.DataFrame({
+            "timestamp": [datetime.now()],
+            "sensor": ["temperature"],
+            "value": [65.0],
+            "unit": ["°C"],
+            "quality": ["GOOD"],
+        })
+        with pytest.raises(ValueError, match="fill_method must be"):
+            ingest_data([df], fill_method="invalid")
+
+
 class TestMinQualityFiltering:
     """Tests for the min_quality parameter in ingest_data()."""
     
@@ -168,9 +261,10 @@ class TestCorrelatedAnomalies:
     
     def test_time_tolerance_groups_nearby_events(self):
         """Events within time_tolerance are grouped together."""
-        base_time = datetime.now()
+        # Use a fixed base time that starts at a known second (avoids flaky tests)
+        base_time = datetime(2024, 1, 1, 12, 0, 0)  # Exactly 12:00:00
         
-        # Two sensors with anomalies 2 seconds apart
+        # Two sensors with anomalies 2 seconds apart (12:00:00 and 12:00:02)
         data = pd.DataFrame({
             "timestamp": [base_time, base_time + timedelta(seconds=2)],
             "sensor": ["temperature", "pressure"],
@@ -181,11 +275,11 @@ class TestCorrelatedAnomalies:
             "anomaly_score": [5.0, 5.0],
         })
         
-        # With 1 second tolerance, they are NOT correlated
+        # With 1 second tolerance, they are NOT correlated (different buckets)
         result_1s = detect_correlated_anomalies(data, time_tolerance="1s")
         assert len(result_1s) == 0
         
-        # With 5 second tolerance, they ARE correlated
+        # With 5 second tolerance, they ARE correlated (same 5-second bucket: 12:00:00)
         result_5s = detect_correlated_anomalies(data, time_tolerance="5s")
         assert len(result_5s) == 1
 

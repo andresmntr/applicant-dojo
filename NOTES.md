@@ -2,7 +2,7 @@
 
 **Candidate Name:** Andrés Montero  
 **Date:** November 28, 2025  
-**Time Spent:** ~1.5 hours
+**Time Spent:** ~1.75 hours
 
 ---
 
@@ -130,7 +130,7 @@ If I had more time, here is what I would improve or add:
 
 ### Priority 3: Data Interpolation for Missing Values
 
-- [ ] **What:** Add an option to fill NaN values using interpolation (linear, forward fill, etc.) instead of leaving them empty.
+- [x] **What:** Add an option to fill NaN values using interpolation (linear, forward fill, etc.) instead of leaving them empty.
 - **Why:** Some downstream analysis requires complete data without gaps. Giving users interpolation options saves them from doing it manually.
 
 ### Priority 4: Additional Edge Case Tests
@@ -140,6 +140,7 @@ If I had more time, here is what I would improve or add:
 
 **Tests added in `tests/test_extensions.py`:**
 
+- 6 tests for `fill_method` parameter (ffill, bfill, linear, per-sensor isolation)
 - 5 tests for `min_quality` parameter (valid inputs, invalid inputs, edge cases)
 - 6 tests for `detect_correlated_anomalies()` (finding events, time tolerance, validation)
 

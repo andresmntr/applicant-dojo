@@ -265,6 +265,12 @@ def detect_anomalies(
             f"Method '{method}' not supported. Use one of: {supported_methods}"
         )
     
+    # Validate threshold
+    if threshold < 0:
+        raise ValueError(
+            f"Threshold must be non-negative, got {threshold}"
+        )
+    
     # Prepare output DataFrame
     result = data.copy()
     result["is_anomaly"] = False

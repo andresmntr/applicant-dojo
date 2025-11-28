@@ -114,29 +114,27 @@ The deduplication step sorts the data which takes O(n log n) time. This is fine 
 
 ## 🚀 Next Steps
 
-If you had more time, what would you improve or add?
+If I had more time, here is what I would improve or add:
 
-### Priority 1: [Highest priority improvement]
+### Priority 1: Configurable Quality Filtering
 
-- **What:** [Description]
-- **Why:** [Impact/value]
-- **Estimated effort:** [Time estimate]
+- [ ] **What:** Add a parameter to `ingest_data()` like `min_quality="GOOD"` so users can filter out BAD or UNCERTAIN readings during ingestion.
+- **Why:** Operators often want only reliable data for their analysis. Right now they would have to filter manually after ingestion.
 
-### Priority 2: [Second priority]
+### Priority 2: Sensor Correlation Analysis
 
-- **What:**
-- **Why:**
-- **Estimated effort:**
+- [ ] **What:** Add a function that detects when multiple sensors spike together at the same time.
+- **Why:** In industrial settings, correlated anomalies often indicate equipment failures. Temperature and pressure both going abnormal together is more serious than just one sensor acting up.
 
-### Additional Features
+### Priority 3: Data Interpolation for Missing Values
 
-- [Feature idea 1]
-- [Feature idea 2]
+- [ ] **What:** Add an option to fill NaN values using interpolation (linear, forward fill, etc.) instead of leaving them empty.
+- **Why:** Some downstream analysis requires complete data without gaps. Giving users interpolation options saves them from doing it manually.
 
-### Testing & Validation
+### Priority 4: Additional Edge Case Tests
 
-- [What additional tests you'd write]
-- [What validation you'd add]
+- [ ] **What:** Write more tests beyond the exposed ones to prove robustness.
+- **Why:** The hidden tests probably check things like extremely large datasets, all sensors with identical values, or edge cases I have not thought of. More tests would help catch problems early.
 
 ---
 

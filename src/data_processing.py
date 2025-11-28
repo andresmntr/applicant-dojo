@@ -86,8 +86,27 @@ def ingest_data(
     consolidated = pd.concat(valid_batches, ignore_index=True)
     
     if validate:
-        # Remove exact duplicates
+        # Ensure timestamp is datetime type
+        if not pd.api.types.is_datetime64_any_dtype(consolidated["timestamp"]):
+            consolidated["timestamp"] = pd.to_datetime(consolidated["timestamp"])
+        
+        # Remove exact duplicates (all columns identical)
         consolidated = consolidated.drop_duplicates()
+        
+        # For same timestamp + sensor, keep the one with best quality
+        # Quality hierarchy: GOOD > UNCERTAIN > BAD
+        quality_order = {"GOOD": 0, "UNCERTAIN": 1, "BAD": 2}
+        consolidated["_quality_rank"] = consolidated["quality"].map(
+            lambda x: quality_order.get(x, 3)
+        )
+        
+        # Sort by quality rank so best quality comes first, then drop duplicates
+        consolidated = consolidated.sort_values("_quality_rank")
+        consolidated = consolidated.drop_duplicates(
+            subset=["timestamp", "sensor"], 
+            keep="first"
+        )
+        consolidated = consolidated.drop(columns=["_quality_rank"])
     
     # Sort by timestamp
     consolidated = consolidated.sort_values(

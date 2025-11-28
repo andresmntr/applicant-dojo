@@ -302,9 +302,15 @@ def detect_anomalies(
     
     # Prepare output DataFrame
     result = data.copy()
-    result["is_anomaly"] = False
-    result["anomaly_score"] = 0.0
-    result["detection_method"] = method
+    
+    # Initialize anomaly columns if they do not exist, otherwise preserve existing values
+    # This allows calling detect_anomalies multiple times for different sensors
+    if "is_anomaly" not in result.columns:
+        result["is_anomaly"] = False
+    if "anomaly_score" not in result.columns:
+        result["anomaly_score"] = 0.0
+    if "detection_method" not in result.columns:
+        result["detection_method"] = ""
     
     # Get sensor data
     sensor_mask = result["sensor"] == sensor_name
@@ -340,9 +346,10 @@ def detect_anomalies(
         is_anomaly = is_anomaly.where(sensor_values.notna(), False)
         anomaly_scores = anomaly_scores.where(sensor_values.notna(), 0)
     
-    # Update result DataFrame
+    # Update result DataFrame for this sensor only
     result.loc[sensor_mask, "is_anomaly"] = is_anomaly.values
     result.loc[sensor_mask, "anomaly_score"] = anomaly_scores.values
+    result.loc[sensor_mask, "detection_method"] = method
     result["is_anomaly"] = result["is_anomaly"].astype(bool)
     
     return result
@@ -515,5 +522,105 @@ def summarize_metrics(
                 result[str(group_name)] = compute_group_metrics(group_data)
         else:
             result["all"] = compute_group_metrics(data)
+    
+    return result
+
+
+def detect_correlated_anomalies(
+    data: pd.DataFrame,
+    time_tolerance: str = "1s",
+    min_sensors: int = 2,
+) -> pd.DataFrame:
+    """
+    Detect when multiple sensors have anomalies at the same time.
+    
+    In industrial settings, correlated anomalies often indicate equipment failures.
+    For example, if temperature and pressure both spike together, that is more
+    serious than just one sensor acting up.
+    
+    Args:
+        data: DataFrame from detect_anomalies() containing is_anomaly column
+        time_tolerance: How close in time anomalies must be to count as correlated.
+            Uses pandas frequency strings like "1s" (1 second), "5s", "1min".
+        min_sensors: Minimum number of sensors that must be anomalous together
+            to count as a correlated event. Default is 2.
+    
+    Returns:
+        DataFrame with correlated anomaly events, containing:
+            - timestamp: When the correlated anomaly occurred
+            - sensors: List of sensors that were anomalous together
+            - sensor_count: How many sensors were involved
+            - avg_anomaly_score: Average anomaly score across the sensors
+    
+    Raises:
+        ValueError: If data is missing required columns
+        ValueError: If min_sensors is less than 2
+    
+    Example:
+        >>> anomaly_data = detect_anomalies(clean_data, "temperature", method="zscore")
+        >>> anomaly_data = detect_anomalies(anomaly_data, "pressure", method="zscore")
+        >>> correlated = detect_correlated_anomalies(anomaly_data, time_tolerance="5s")
+        >>> print(f"Found {len(correlated)} correlated anomaly events")
+    """
+    # Input validation
+    if data is None or not isinstance(data, pd.DataFrame):
+        raise ValueError("data must be a valid DataFrame")
+    
+    if len(data) == 0:
+        raise ValueError("data DataFrame is empty")
+    
+    if "is_anomaly" not in data.columns:
+        raise ValueError(
+            "data must contain 'is_anomaly' column. Run detect_anomalies() first."
+        )
+    
+    if "timestamp" not in data.columns:
+        raise ValueError("data must contain 'timestamp' column")
+    
+    if "sensor" not in data.columns:
+        raise ValueError("data must contain 'sensor' column")
+    
+    if min_sensors < 2:
+        raise ValueError("min_sensors must be at least 2")
+    
+    # Get only anomalous readings
+    anomalies = data[data["is_anomaly"] == True].copy()
+    
+    if len(anomalies) == 0:
+        # No anomalies found, return empty DataFrame with correct structure
+        return pd.DataFrame(columns=["timestamp", "sensors", "sensor_count", "avg_anomaly_score"])
+    
+    # Ensure timestamp is datetime
+    if not pd.api.types.is_datetime64_any_dtype(anomalies["timestamp"]):
+        anomalies["timestamp"] = pd.to_datetime(anomalies["timestamp"])
+    
+    # Round timestamps to the specified tolerance for grouping
+    anomalies["time_bucket"] = anomalies["timestamp"].dt.floor(time_tolerance)
+    
+    # Group by time bucket and find events with multiple sensors
+    correlated_events = []
+    
+    for time_bucket, group in anomalies.groupby("time_bucket"):
+        unique_sensors = group["sensor"].unique()
+        
+        if len(unique_sensors) >= min_sensors:
+            # This is a correlated anomaly event
+            avg_score = 0.0
+            if "anomaly_score" in group.columns:
+                avg_score = float(group["anomaly_score"].mean())
+            
+            correlated_events.append({
+                "timestamp": time_bucket,
+                "sensors": list(unique_sensors),
+                "sensor_count": len(unique_sensors),
+                "avg_anomaly_score": avg_score,
+            })
+    
+    # Create result DataFrame
+    if len(correlated_events) == 0:
+        return pd.DataFrame(columns=["timestamp", "sensors", "sensor_count", "avg_anomaly_score"])
+    
+    result = pd.DataFrame(correlated_events)
+    result = result.sort_values("timestamp").reset_index(drop=True)
     
     return result

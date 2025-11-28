@@ -118,12 +118,12 @@ If I had more time, here is what I would improve or add:
 
 ### Priority 1: Configurable Quality Filtering
 
-- [ ] **What:** Add a parameter to `ingest_data()` like `min_quality="GOOD"` so users can filter out BAD or UNCERTAIN readings during ingestion.
+- [x] **What:** Add a parameter to `ingest_data()` like `min_quality="GOOD"` so users can filter out BAD or UNCERTAIN readings during ingestion.
 - **Why:** Operators often want only reliable data for their analysis. Right now they would have to filter manually after ingestion.
 
 ### Priority 2: Sensor Correlation Analysis
 
-- [ ] **What:** Add a function that detects when multiple sensors spike together at the same time.
+- [x] **What:** Add a function that detects when multiple sensors spike together at the same time.
 - **Why:** In industrial settings, correlated anomalies often indicate equipment failures. Temperature and pressure both going abnormal together is more serious than just one sensor acting up.
 
 ### Priority 3: Data Interpolation for Missing Values

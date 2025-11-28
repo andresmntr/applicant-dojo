@@ -372,7 +372,113 @@ def summarize_metrics(
     - Ensure robust handling of edge cases (all nulls, single value, etc.)
     - Document your metric choices in NOTES.md
     """
-    # TODO: Implement this function
-    raise NotImplementedError(
-        "summarize_metrics() must be implemented by the candidate"
-    )
+    # Input Validation
+    if data is None or not isinstance(data, pd.DataFrame):
+        raise ValueError("data must be a valid DataFrame")
+    
+    if len(data) == 0:
+        raise ValueError("data DataFrame is empty")
+    
+    # Validate group_by column exists
+    if group_by is not None and group_by not in data.columns:
+        raise ValueError(
+            f"group_by column '{group_by}' not found. Available columns: {list(data.columns)}"
+        )
+    
+    def compute_group_metrics(group_df: pd.DataFrame) -> Dict[str, float]:
+        """Compute all metrics for a single group."""
+        values = group_df["value"]
+        
+        metrics = {
+            # Core statistics
+            "mean": float(values.mean()) if not values.isna().all() else float('nan'),
+            "std": float(values.std()) if len(values.dropna()) > 1 else 0.0,
+            "min": float(values.min()) if not values.isna().all() else float('nan'),
+            "max": float(values.max()) if not values.isna().all() else float('nan'),
+            "count": int(len(values)),
+            
+            # Data quality metrics
+            "null_count": int(values.isna().sum()),
+            "null_rate": float(values.isna().mean()) * 100,
+        }
+        
+        # Quality flag distribution
+        if "quality" in group_df.columns:
+            quality_counts = group_df["quality"].value_counts()
+            total = len(group_df)
+            
+            good_count = quality_counts.get("GOOD", 0)
+            bad_count = quality_counts.get("BAD", 0)
+            uncertain_count = quality_counts.get("UNCERTAIN", 0)
+            
+            metrics["good_quality_pct"] = float(good_count / total * 100) if total > 0 else 0.0
+            metrics["bad_quality_pct"] = float(bad_count / total * 100) if total > 0 else 0.0
+            metrics["uncertain_quality_pct"] = float(uncertain_count / total * 100) if total > 0 else 0.0
+        else:
+            metrics["good_quality_pct"] = 100.0
+        
+        # Anomaly metrics (if anomaly detection was run)
+        if "is_anomaly" in group_df.columns:
+            anomaly_count = group_df["is_anomaly"].sum()
+            total_readings = len(group_df)
+            metrics["anomaly_count"] = int(anomaly_count)
+            metrics["anomaly_rate"] = float(anomaly_count / total_readings * 100) if total_readings > 0 else 0.0
+            
+            if "anomaly_score" in group_df.columns and anomaly_count > 0:
+                anomalous_scores = group_df.loc[group_df["is_anomaly"], "anomaly_score"]
+                metrics["avg_anomaly_score"] = float(anomalous_scores.mean())
+            else:
+                metrics["avg_anomaly_score"] = 0.0
+        
+        # Additional useful metrics
+        valid_values = values.dropna()
+        if len(valid_values) > 0:
+            metrics["median"] = float(valid_values.median())
+            metrics["range"] = float(metrics["max"] - metrics["min"]) if not (pd.isna(metrics["max"]) or pd.isna(metrics["min"])) else 0.0
+            
+            # Coefficient of variation
+            if metrics["mean"] != 0 and not pd.isna(metrics["mean"]):
+                metrics["cv"] = float(metrics["std"] / abs(metrics["mean"]) * 100)
+            else:
+                metrics["cv"] = 0.0
+        else:
+            metrics["median"] = float('nan')
+            metrics["range"] = 0.0
+            metrics["cv"] = 0.0
+        
+        return metrics
+    
+    result: Dict[str, Dict[str, float]] = {}
+    
+    if time_window is not None:
+        # Time-based grouping
+        if "timestamp" not in data.columns:
+            raise ValueError("timestamp column required for time-based grouping")
+        
+        data = data.copy()
+        if not pd.api.types.is_datetime64_any_dtype(data["timestamp"]):
+            data["timestamp"] = pd.to_datetime(data["timestamp"])
+        
+        data = data.set_index("timestamp")
+        
+        if group_by is not None:
+            for group_name in data[group_by].unique():
+                group_data = data[data[group_by] == group_name]
+                for time_key, time_group in group_data.resample(time_window):
+                    if len(time_group) > 0:
+                        key = f"{group_name}_{time_key}"
+                        result[key] = compute_group_metrics(time_group.reset_index())
+        else:
+            for time_key, time_group in data.resample(time_window):
+                if len(time_group) > 0:
+                    key = str(time_key)
+                    result[key] = compute_group_metrics(time_group.reset_index())
+    else:
+        # No time-based grouping
+        if group_by is not None:
+            for group_name, group_data in data.groupby(group_by):
+                result[str(group_name)] = compute_group_metrics(group_data)
+        else:
+            result["all"] = compute_group_metrics(data)
+    
+    return result

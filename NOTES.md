@@ -2,7 +2,7 @@
 
 **Candidate Name:** Andrés Montero  
 **Date:** November 28, 2025  
-**Time Spent:** [Approximate hours]
+**Time Spent:** ~1.5 hours
 
 ---
 
@@ -17,6 +17,8 @@ The second function, `detect_anomalies()`, looks for unusual values in the senso
 The third function, `summarize_metrics()`, calculates statistics like averages, counts, and quality percentages. It also includes anomaly rates if you ran the detection first.
 
 I focused on making the code reliable and able to handle messy real world data rather than just passing the basic tests.
+
+Beyond the core requirements, I also added two bonus features: a `min_quality` parameter for filtering readings by quality level, and a `detect_correlated_anomalies()` function that finds when multiple sensors spike together.
 
 ---
 
@@ -153,7 +155,7 @@ If I had more time, here is what I would improve or add:
 
 4. **Real time needs:** Is this for batch processing historical data, or does it need to work in real time?
 
-5. **Sensor correlations:** Would it be useful to detect when multiple sensors spike together? Temperature and pressure both jumping at the same time might indicate an equipment problem.
+5. **Other patterns:** I implemented correlated anomaly detection. What other multi-sensor patterns would be valuable to detect in your production systems?
 
 ---
 
@@ -178,8 +180,7 @@ If I had more time, here is what I would improve or add:
 
 ## 📚 References
 
-- [Pandas drop_duplicates documentation](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.drop_duplicates.html)- Wikipedia articles on [z-score](https://en.wikipedia.org/wiki/Standard_score) and [IQR methods](https://en.wikipedia.org/wiki/Interquartile_range) for outlier detection
-
+- [Pandas drop_duplicates documentation](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.drop_duplicates.html)
 - [Z-Score on Wikipedia](https://en.wikipedia.org/wiki/Standard_score)
 - [IQR Method on Wikipedia](https://en.wikipedia.org/wiki/Interquartile_range)
 

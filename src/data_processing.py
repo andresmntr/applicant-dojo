@@ -63,10 +63,39 @@ def ingest_data(
     - Consider filtering by quality flags
     - Document your data cleaning strategy in NOTES.md
     """
-    # TODO: Implement this function
-    raise NotImplementedError(
-        "ingest_data() must be implemented by the candidate"
-    )
+    # Input Validation - empty list is an error
+    if data_batches is None or len(data_batches) == 0:
+        raise ValueError("data_batches cannot be empty or None")
+    
+    # Filter out empty DataFrames
+    valid_batches = []
+    for i, batch in enumerate(data_batches):
+        if batch is None:
+            continue
+        if not isinstance(batch, pd.DataFrame):
+            raise ValueError(f"Batch {i} is not a DataFrame")
+        if len(batch) == 0:
+            continue  # Skip empty batches gracefully (connection dropouts)
+        valid_batches.append(batch)
+    
+    # If all batches were empty/invalid, raise error
+    if len(valid_batches) == 0:
+        raise ValueError("All batches are empty or invalid")
+    
+    # Concatenate all valid batches
+    consolidated = pd.concat(valid_batches, ignore_index=True)
+    
+    if validate:
+        # Remove exact duplicates
+        consolidated = consolidated.drop_duplicates()
+    
+    # Sort by timestamp
+    consolidated = consolidated.sort_values(
+        by=["timestamp", "sensor"],
+        ascending=[True, True]
+    ).reset_index(drop=True)
+    
+    return consolidated
 
 
 def detect_anomalies(

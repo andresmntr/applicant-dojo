@@ -101,6 +101,7 @@ def _calculate_rolling_score(
 def ingest_data(
     data_batches: List[pd.DataFrame],
     validate: bool = True,
+    min_quality: Optional[str] = None,
 ) -> pd.DataFrame:
     """
     Ingest and consolidate multiple batches of industrial sensor data.
@@ -120,6 +121,10 @@ def ingest_data(
             - unit (str): Unit of measurement
             - quality (str): Data quality flag ("GOOD", "BAD", "UNCERTAIN")
         validate: If True, perform data validation and cleanup
+        min_quality: Minimum quality level to keep. Options are:
+            - "GOOD": Keep only GOOD quality readings
+            - "UNCERTAIN": Keep GOOD and UNCERTAIN readings
+            - None (default): Keep all readings regardless of quality
     
     Returns:
         Consolidated DataFrame with cleaned, deduplicated, and sorted data.
@@ -127,11 +132,15 @@ def ingest_data(
     
     Raises:
         ValueError: If data_batches is empty or contains invalid data structures
+        ValueError: If min_quality is not a valid option
     
     Example:
         >>> batches = simulator.get_batch_readings(num_batches=5)
         >>> clean_data = ingest_data(batches, validate=True)
         >>> print(f"Ingested {len(clean_data)} readings from {len(batches)} batches")
+        
+        >>> # Get only reliable readings
+        >>> good_data = ingest_data(batches, min_quality="GOOD")
     
     CANDIDATE TODO:
     - Implement robust data ingestion
@@ -144,6 +153,13 @@ def ingest_data(
     # Input Validation - empty list is an error
     if data_batches is None or len(data_batches) == 0:
         raise ValueError("data_batches cannot be empty or None")
+    
+    # Validate min_quality parameter
+    valid_quality_levels = {"GOOD", "UNCERTAIN", None}
+    if min_quality not in valid_quality_levels:
+        raise ValueError(
+            f"min_quality must be 'GOOD', 'UNCERTAIN', or None. Got: {min_quality}"
+        )
     
     # Filter out empty DataFrames
     valid_batches = []
@@ -185,6 +201,19 @@ def ingest_data(
             keep="first"
         )
         consolidated = consolidated.drop(columns=["_quality_rank"])
+    
+    # Filter by minimum quality level if specified
+    if min_quality is not None:
+        if min_quality == "GOOD":
+            consolidated = consolidated[consolidated["quality"] == "GOOD"]
+        elif min_quality == "UNCERTAIN":
+            consolidated = consolidated[consolidated["quality"].isin(["GOOD", "UNCERTAIN"])]
+        
+        # Check if filtering removed all data
+        if len(consolidated) == 0:
+            raise ValueError(
+                f"No readings remain after filtering for min_quality='{min_quality}'"
+            )
     
     # Sort by timestamp
     consolidated = consolidated.sort_values(
